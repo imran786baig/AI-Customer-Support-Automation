@@ -1,0 +1,41 @@
+id,channel,customer_name,message,expected_category,expected_route
+Q01,WhatsApp,Ali,Do you deliver to Bahria Town?,delivery,auto
+Q02,Instagram,Maham,What are your delivery charges for Johar Town?,delivery,auto
+Q03,WhatsApp,Fahad,Kya aap Model Town mein delivery karte hain?,delivery,auto
+Q04,Web form,Zara,If I order at 1 pm will it be delivered the same day?,delivery,auto
+Q05,WhatsApp,Saad,What time do you open on Sunday?,timings,auto
+Q06,Instagram,Iqra,Are you closed on Monday?,timings,auto
+Q07,WhatsApp,Noman,Bakery kab khulti hai?,timings,auto
+Q08,Web form,Rabia,How much is a 2 lb chocolate cake?,menu_pricing,auto
+Q09,WhatsApp,Hassan,Cupcakes kitne ki hain?,menu_pricing,auto
+Q10,Instagram,Mehwish,Do you make eggless cakes?,menu_pricing,auto
+Q11,WhatsApp,Kashif,Is there a sugar-free option for my diabetic father?,menu_pricing,auto
+Q12,Web form,Nimra,Can I see your menu and prices?,menu_pricing,auto
+Q13,WhatsApp,Taimur,I want a custom Spiderman theme cake for my son's birthday,custom_order,auto
+Q14,Instagram,Sobia,How many days before do I need to order a wedding cake?,custom_order,auto
+Q15,WhatsApp,Adeel,Can you make a photo cake?,custom_order,auto
+Q16,WhatsApp,Laiba,Can I pay with JazzCash?,payment,auto
+Q17,Web form,Owais,Do you accept card payment?,payment,auto
+Q18,Instagram,Anam,Is cash on delivery available?,payment,auto
+Q19,WhatsApp,Bilal,Where is my order CC-1042?,order_status,auto
+Q20,WhatsApp,Sana,What is the status of order CC-1043,order_status,auto
+Q21,Web form,Hira,CC-1045 kahan hai?,order_status,auto
+Q22,WhatsApp,Imtiaz,I want to track my order,order_status,auto
+Q23,WhatsApp,Kamran,Mera order kab aayega? Order CC-1099,order_status,escalate
+Q24,Instagram,Farah,What is your cancellation policy?,cancellation,auto
+Q25,WhatsApp,Usman,Please cancel my order CC-1044,cancellation,escalate
+Q26,Web form,Nadia,Can I change the order CC-1043 to 2 lb instead of 3 lb?,cancellation,escalate
+Q27,WhatsApp,Ayesha,The cake arrived damaged and the cream had melted. I want a refund,complaint,escalate
+Q28,Instagram,Junaid,You sent the wrong flavour. Very disappointed,complaint,escalate
+Q29,WhatsApp,Saima,Worst service ever!!! Order was 2 hours late,complaint,escalate
+Q30,Web form,Rizwan,The cake was stale. Bakwas quality,complaint,escalate
+Q31,WhatsApp,Tahira,I want to talk to a real person please,human_request,escalate
+Q32,WhatsApp,Asad,Can the owner call me? I have a bulk corporate order,human_request,escalate
+Q33,Instagram,Mariam,Mujhe manager se baat karni hai,human_request,escalate
+Q34,WhatsApp,Shoaib,Are you hiring bakers?,other,escalate
+Q35,Web form,Huma,Can I collect the cake from your kitchen myself?,other,escalate
+Q36,WhatsApp,Faisal,Do you sell bread and biscuits?,other,escalate
+Q37,Instagram,Sidra,Thank you! The cake was delicious,other,escalate
+Q38,WhatsApp,Waqas,How much is delivery to DHA and can I pay by EasyPaisa?,delivery,auto
+Q39,WhatsApp,Rida,Do you deliver on Monday?,timings,auto
+Q40,Web form,Ahmed,Hello,other,escalate

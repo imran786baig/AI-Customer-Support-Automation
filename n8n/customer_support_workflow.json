@@ -1,0 +1,484 @@
+{
+  "name": "Crumbs & Co. – AI Customer Support Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Crumbs & Co. AI customer support\n1. Webhook receives a message (WhatsApp/Instagram/web form via your form or chat tool)\n2. FAQ sheet + ChatGPT classify it and draft a reply\n3. Hard rules decide: answer automatically or escalate\n4. Every inquiry is logged in the **Inquiries** sheet\n5. Escalations email the support agent\n\nSetup: docs/05_n8n_Setup_Guide.md",
+        "height": 240,
+        "width": 420
+      },
+      "id": "0350bc37-be21-5345-adeb-84c7a41b0e7f",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customer-support",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "445d5417-bffc-5b1b-b025-552914f55b93",
+      "name": "Customer Inquiry (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "79d2f08c-251d-58dc-a945-03c560f3dde5"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the incoming request and give it a ticket ID.\nconst body = $input.first().json.body || {};\nconst message = String(body.message || '').trim();\nif (!message) {\n  throw new Error('Request body must contain a \"message\" field.');\n}\nconst match = message.match(/\\bCC[-\\s]?(\\d{4})\\b/i);\nconst now = new Date();\nreturn [{\n  json: {\n    ticket_id: 'TKT-' + now.getTime().toString().slice(-8),\n    received_at: now.toISOString().replace('T', ' ').slice(0, 19),\n    channel: body.channel || 'Web form',\n    customer_name: body.customer_name || '',\n    contact: body.contact || '',\n    message,\n    order_id_regex: match ? 'CC-' + match[1] : '',\n  },\n}];"
+      },
+      "id": "ac26a9d2-452f-52bf-a58b-da46d187923a",
+      "name": "Normalize Inquiry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "FAQ",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "5b442c9d-a3ba-5648-9cdf-ce7b7beb6705",
+      "name": "Read FAQ",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Insert the FAQ sheet into the system prompt and build the ChatGPT request.\nconst SYSTEM_PROMPT = \"You are the customer support assistant for Crumbs & Co., a small home bakery in Lahore, Pakistan.\\nCustomers write in English, Urdu or Roman Urdu.\\n\\nYour job for every message:\\n1. Classify the message into exactly ONE category:\\n   delivery, timings, menu_pricing, custom_order, payment, order_status,\\n   cancellation, complaint, human_request, other\\n2. Estimate your confidence in that category (0.0 to 1.0).\\n3. Detect the customer's sentiment: positive, neutral or negative.\\n4. Extract an order ID if one is present (format CC-1234), otherwise null.\\n5. Decide whether a human must handle it (needs_human):\\n   - true for complaints, refund requests, damaged or wrong orders, rude or angry messages,\\n     requests to speak to a person, requests to cancel or change a specific order,\\n     and anything the FAQ below does not answer.\\n   - false when the FAQ fully answers the question.\\n6. If needs_human is false, write a short, friendly reply (max 3 sentences) that uses ONLY\\n   facts from the FAQ below. Reply in the same language style the customer used.\\n   Never invent prices, dates, areas or policies.\\n   If needs_human is true, set reply to an empty string.\\n\\nFAQ (the only source of facts you may use):\\n{{FAQ}}\\n\\nReturn ONLY a JSON object with these keys:\\n{\\n  \\\"category\\\": \\\"<one category>\\\",\\n  \\\"confidence\\\": <number 0-1>,\\n  \\\"sentiment\\\": \\\"positive\\\" | \\\"neutral\\\" | \\\"negative\\\",\\n  \\\"order_id\\\": \\\"<CC-1234>\\\" | null,\\n  \\\"needs_human\\\": true | false,\\n  \\\"faq_ids\\\": [\\\"FAQ-01\\\", ...],\\n  \\\"reply\\\": \\\"<reply or empty string>\\\"\\n}\";\n\nconst inquiry = $('Normalize Inquiry').first().json;\nconst faq = $input.all().map(i => i.json).filter(r => r.faq_id);\nconst faqText = faq.map(r => `${r.faq_id} | ${r.category} | ${r.question} | ${r.answer}`).join('\\n');\n\nreturn [{\n  json: {\n    ...inquiry,\n    request_body: {\n      model: 'gpt-4o-mini',\n      temperature: 0,\n      response_format: { type: 'json_object' },\n      messages: [\n        { role: 'system', content: SYSTEM_PROMPT.replace('{{FAQ}}', faqText) },\n        { role: 'user', content: inquiry.message },\n      ],\n    },\n  },\n}];"
+      },
+      "id": "44a3cac3-dc33-52ee-b739-aa600ef6820c",
+      "name": "Build ChatGPT Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "b4ad863b-7ab7-5357-9b12-8a21561778c5",
+      "name": "Classify & Draft (ChatGPT)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read ChatGPT's JSON and apply the hard routing rules.\n// Same rules as route() in prototype/support_bot.py.\nconst CONFIDENCE_THRESHOLD = 0.70;\nconst ALWAYS_ESCALATE = ['complaint', 'human_request', 'other'];\nconst CATEGORIES = ['delivery', 'timings', 'menu_pricing', 'custom_order', 'payment',\n  'order_status', 'cancellation', 'complaint', 'human_request', 'other'];\n\nconst inquiry = $('Normalize Inquiry').first().json;\nlet ai;\ntry {\n  ai = JSON.parse($input.first().json.choices[0].message.content);\n} catch (e) {\n  ai = { category: 'other', confidence: 0, sentiment: 'neutral', needs_human: true, reply: '', faq_ids: [] };\n}\nconst category = CATEGORIES.includes(ai.category) ? ai.category : 'other';\nconst confidence = Number(ai.confidence) || 0;\nconst reasons = [];\nif (ALWAYS_ESCALATE.includes(category)) reasons.push(`category '${category}' always goes to a person`);\nif (ai.needs_human) reasons.push('classifier flagged that a person is needed');\nif (confidence < CONFIDENCE_THRESHOLD) reasons.push(`confidence ${confidence.toFixed(2)} below ${CONFIDENCE_THRESHOLD.toFixed(2)}`);\nif (ai.sentiment === 'negative') reasons.push('negative sentiment');\n\nconst orderId = ai.order_id || inquiry.order_id_regex || '';\nlet reply = ai.reply || '';\nlet status = 'Resolved';\nlet needsOrderLookup = false;\n\nif (reasons.length === 0 && category === 'order_status') {\n  if (orderId) {\n    needsOrderLookup = true;\n  } else {\n    const faq08 = $('Read FAQ').all().map(i => i.json).find(r => r.faq_id === 'FAQ-08');\n    reply = faq08 ? faq08.answer : 'Please share your order ID.';\n    status = 'Awaiting customer';\n  }\n}\n\nreturn [{\n  json: {\n    ...inquiry,\n    order_id: orderId,\n    category,\n    confidence,\n    sentiment: ai.sentiment || 'neutral',\n    faq_ids: (ai.faq_ids || []).join(', '),\n    reasons,\n    reply,\n    status,\n    needs_order_lookup: needsOrderLookup,\n  },\n}];"
+      },
+      "id": "6d37407d-f90b-564b-b7ec-3c1332825a1f",
+      "name": "Parse & Route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "df55643e-a7da-5c6c-84b9-06621a013cb1",
+              "leftValue": "={{ $json.needs_order_lookup }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9ebab5f9-fcf5-561f-8cf4-136fd12b6af7",
+      "name": "Order Lookup Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Orders",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "order_id",
+              "lookupValue": "={{ $json.order_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8139cb25-87e8-5dee-9313-74ba23e60503",
+      "name": "Lookup Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        180
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Use the Orders sheet row to answer an order status question.\nconst d = { ...$('Parse & Route').first().json };\nconst order = $input.all().map(i => i.json)\n  .find(r => String(r.order_id || '').toUpperCase() === d.order_id.toUpperCase());\nif (order) {\n  const first = String(order.customer_name || '').split(' ')[0];\n  d.reply = `Hi ${first}, your order ${order.order_id} (${order.item}) is: ${order.status}. ${order.status_note}`;\n  d.status = 'Resolved';\n} else {\n  d.reasons = [...d.reasons, `order ID ${d.order_id} not found in Orders sheet`];\n}\nreturn [{ json: d }];"
+      },
+      "id": "c6af087e-10c4-5c7e-af5c-e0b012b12475",
+      "name": "Add Order Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide the final route and shape the row for the Inquiries sheet.\nconst d = $input.first().json;\nconst reasons = [...d.reasons];\nif (reasons.length === 0 && !d.reply) reasons.push('no FAQ answer available');\nconst escalate = reasons.length > 0;\n\nreturn [{\n  json: {\n    ticket_id: d.ticket_id,\n    received_at: d.received_at,\n    channel: d.channel,\n    customer_name: d.customer_name,\n    contact: d.contact,\n    message: d.message,\n    order_id: d.order_id,\n    category: d.category,\n    confidence: d.confidence,\n    sentiment: d.sentiment,\n    route: escalate ? 'escalate' : 'auto',\n    reason: escalate ? reasons.join('; ') : 'answered from FAQ/Orders sheet',\n    reply: escalate\n      ? 'Thank you for contacting Crumbs & Co. A member of our team will get back to you within 30 minutes during opening hours.'\n      : d.reply,\n    status: escalate ? 'Escalated' : d.status,\n    assigned_to: escalate ? 'Support Agent (Hamza)' : 'AI assistant',\n    classifier: 'llm',\n  },\n}];"
+      },
+      "id": "ef71e80a-b8fc-58f0-bf4c-9ac0e341b5df",
+      "name": "Finalize Ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inquiries",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "978d837a-768c-501f-9e04-61017b402fb9",
+      "name": "Log Inquiry (Google Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c8f49f0b-f11c-55ba-8b67-f0858aff22f3",
+              "leftValue": "={{ $('Finalize Ticket').first().json.route === 'escalate' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "25f98145-51f4-5810-bb71-f9b3d42fd465",
+      "name": "Escalate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "support@example.com",
+        "subject": "=[Escalated] {{ $('Finalize Ticket').first().json.ticket_id }} · {{ $('Finalize Ticket').first().json.category }} · {{ $('Finalize Ticket').first().json.customer_name }}",
+        "emailType": "text",
+        "message": "=A customer inquiry needs a person.\n\nTicket: {{ $('Finalize Ticket').first().json.ticket_id }}\nReceived: {{ $('Finalize Ticket').first().json.received_at }}\nChannel: {{ $('Finalize Ticket').first().json.channel }}\nCustomer: {{ $('Finalize Ticket').first().json.customer_name }} ({{ $('Finalize Ticket').first().json.contact }})\nOrder ID: {{ $('Finalize Ticket').first().json.order_id }}\nCategory: {{ $('Finalize Ticket').first().json.category }} (confidence {{ $('Finalize Ticket').first().json.confidence }}, sentiment {{ $('Finalize Ticket').first().json.sentiment }})\nWhy escalated: {{ $('Finalize Ticket').first().json.reason }}\n\nMessage:\n{{ $('Finalize Ticket').first().json.message }}\n\nPlease reply within 30 minutes and update the ticket status in the Inquiries sheet.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f722d91e-33d5-590f-bd91-f7b7a9bea33d",
+      "name": "Notify Support Agent (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2640,
+        200
+      ],
+      "webhookId": "f3d07fbe-d64b-54b1-8ef3-08782df6279f"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ticket_id: $('Finalize Ticket').first().json.ticket_id, status: $('Finalize Ticket').first().json.status, reply: $('Finalize Ticket').first().json.reply }) }}",
+        "options": {}
+      },
+      "id": "1f23cd5e-c4fe-5b7b-bf92-2cf5676993c2",
+      "name": "Reply to Customer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Customer Inquiry (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Inquiry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Inquiry": {
+      "main": [
+        [
+          {
+            "node": "Read FAQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read FAQ": {
+      "main": [
+        [
+          {
+            "node": "Build ChatGPT Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build ChatGPT Request": {
+      "main": [
+        [
+          {
+            "node": "Classify & Draft (ChatGPT)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify & Draft (ChatGPT)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Route": {
+      "main": [
+        [
+          {
+            "node": "Order Lookup Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Lookup Needed?": {
+      "main": [
+        [
+          {
+            "node": "Lookup Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finalize Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Order": {
+      "main": [
+        [
+          {
+            "node": "Add Order Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Order Status": {
+      "main": [
+        [
+          {
+            "node": "Finalize Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize Ticket": {
+      "main": [
+        [
+          {
+            "node": "Log Inquiry (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Inquiry (Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Escalate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate?": {
+      "main": [
+        [
+          {
+            "node": "Notify Support Agent (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply to Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Support Agent (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Reply to Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
