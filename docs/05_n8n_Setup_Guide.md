@@ -61,5 +61,6 @@ Workflow file: [`n8n/customer_support_workflow.json`](../n8n/customer_support_wo
 
 - `node tests/test_n8n_code_nodes.js` runs the JavaScript of every Code node with mocked ChatGPT responses and the CSV copies of the sheets.
   It covers 8 cases: FAQ answer, order found, order not found, order without ID, complaint, low confidence, malformed AI output and an empty message. All 8 pass.
-- The workflow JSON is checked for valid structure, and the code inside each Code node is syntax-checked with Node.js.
+- The workflow file was imported into n8n 2.50.12 with `n8n import:workflow` ("Successfully imported 1 workflow"). All 15 node types and versions exist in that n8n release.
+- The code inside each Code node is syntax-checked with Node.js.
 - A live run needs your own OpenAI, Google and Gmail credentials, so it is not part of the automated tests.
